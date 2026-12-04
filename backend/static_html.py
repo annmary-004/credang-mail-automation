@@ -36,7 +36,6 @@
         <div class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 rounded-full text-xs font-medium text-slate-700">
           <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
           <span id="userDisplayName">User</span>
-          <span id="gmailSender" class="hidden text-xs text-slate-500"></span>
         </div>
         <button onclick="logout()" class="text-xs font-semibold text-slate-600 hover:text-red-600 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-red-200 transition">
           Sign out
@@ -428,9 +427,6 @@
       document.getElementById('authHeader').classList.remove('hidden');
       document.getElementById('authHeader').classList.add('flex');
       document.getElementById('userDisplayName').textContent = currentUser.name || currentUser.email;
-      const gmailSender = document.getElementById('gmailSender');
-      gmailSender.classList.toggle('hidden', !currentUser.gmail_connected);
-      gmailSender.textContent = currentUser.gmail_connected ? `Sending from ${currentUser.email}` : '';
       document.getElementById('authSection').classList.add('hidden');
       document.getElementById('workflowSection').classList.remove('hidden');
       goToStep(1);

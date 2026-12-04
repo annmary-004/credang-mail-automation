@@ -1,4 +1,7 @@
 import os
+import logging
+from email.message import EmailMessage
+from email.utils import formataddr
 from hashlib import sha256
 from secrets import compare_digest, token_urlsafe
 from time import time
@@ -16,7 +19,7 @@ except Exception:
 # Allow HTTP for local OAuth development
 os.environ["AUTHLIB_INSECURE_TRANSPORT"] = "true"
 
-from fastapi import APIRouter, Depends, HTTPException, status, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
@@ -27,9 +30,11 @@ from database import GmailSession, SessionLocal, get_db
 from jose import jwe
 from jose.exceptions import JWEError
 from models import User
+from mail_delivery import send_smtp, smtp_enabled
 from security import hash_password, verify_password, create_access_token, get_current_user, get_session_claims
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 def get_oauth_config():
     client_id     = os.getenv("GOOGLE_CLIENT_ID", "").strip()
@@ -51,8 +56,33 @@ class TokenOut(BaseModel):
     name: str
     email: str
 
+
+async def send_welcome_email(email: str, name: str, sign_in_method: str):
+    if email == "evaluator@credang.com" or not smtp_enabled():
+        return
+
+    _, _, redirect_uri = get_oauth_config()
+    app_url = urljoin(redirect_uri, "/")
+    message = EmailMessage()
+    message["Subject"] = "Welcome to Credang Mail"
+    message["From"] = formataddr(("Credang Mail", os.environ["SMTP_USER"]))
+    message["To"] = email
+    message.set_content(
+        f"Hi {name or 'there'},\n\n"
+        f"Your Credang Mail account is ready. Open {app_url} and {sign_in_method}.\n\n"
+        "1. Upload your contacts as an Excel or CSV file.\n"
+        "2. Add your campaign context and generate personalized emails.\n"
+        "3. Review your messages, send them, and download the delivery report.\n\n"
+        "The Credang Mail team\n"
+    )
+    try:
+        await send_smtp(message)
+    except Exception as error:
+        logger.warning("Welcome email delivery failed (%s)", type(error).__name__)
+
+
 @router.post("/register", response_model=TokenOut, status_code=201)
-def register(data: RegisterIn, db: Session = Depends(get_db)):
+def register(data: RegisterIn, bg: BackgroundTasks, db: Session = Depends(get_db)):
     existing = db.query(User).filter(User.email == data.email).first()
     if existing:
         raise HTTPException(400, "Email already registered")
@@ -61,6 +91,7 @@ def register(data: RegisterIn, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(user)
     token = create_access_token({"sub": user.email})
+    bg.add_task(send_welcome_email, user.email, user.name, "sign in with your registered email and password")
     return TokenOut(access_token=token, name=user.name or "", email=user.email)
 
 @router.post("/login", response_model=TokenOut)
@@ -124,7 +155,7 @@ async def google_login(request: Request):
 
 
 @router.get("/google/callback")
-async def google_callback(request: Request, db: Session = Depends(get_db)):
+async def google_callback(request: Request, bg: BackgroundTasks, db: Session = Depends(get_db)):
     client_id, client_secret, redirect_uri = get_oauth_config()
     expected_state = request.cookies.get(GOOGLE_STATE_COOKIE)
     state = request.query_params.get("state", "")
@@ -157,6 +188,7 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
     if GMAIL_SEND_SCOPE not in google_token.get("scope", "").split():
         return google_result(redirect_uri, google_error="Allow Gmail sending when signing in with Google.")
 
+    new_account = False
     user = db.query(User).filter(User.google_id == info["sub"]).first()
     if not user:
         user = db.query(User).filter(User.email == info["email"]).first()
@@ -170,6 +202,7 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
         else:
             user = User(email=info["email"], name=info.get("name", ""), google_id=info["sub"])
             db.add(user)
+            new_account = True
         db.flush()
 
     claims = {"sub": user.email, "google_session": token_urlsafe(32)}
@@ -183,6 +216,8 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
         expires_at=int(time()) + int(google_token.get("expires_in", 3600)),
     ))
     db.commit()
+    if new_account:
+        bg.add_task(send_welcome_email, user.email, user.name, "choose Sign in with Google")
     return google_result(redirect_uri, token=create_access_token(claims))
 
 

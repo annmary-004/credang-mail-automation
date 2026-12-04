@@ -5,7 +5,6 @@ import os, io, csv, asyncio
 from datetime import datetime, timezone
 from typing import Any
 
-import aiosmtplib
 import httpx
 from base64 import urlsafe_b64encode
 from email.utils import formataddr
@@ -22,6 +21,7 @@ from models import User, EmailLog
 from security import get_current_user, get_session_claims
 from routers.auth import get_gmail_token
 from llm import generate_email
+from mail_delivery import send_smtp, smtp_enabled
 
 router = APIRouter()
 
@@ -116,12 +116,10 @@ async def _send_one(
             db.commit()
             return
 
-        mock_smtp = os.getenv("MOCK_SMTP", "false").lower() in ("true", "1", "yes")
         smtp_user = os.getenv("SMTP_USER", "")
-        smtp_pass = os.getenv("SMTP_PASSWORD", "")
 
         # If mock mode or credentials are dummy/empty, simulate successful delivery
-        if mock_smtp or not smtp_user or "your_email" in smtp_user or "mock" in smtp_pass or not smtp_pass:
+        if not smtp_enabled():
             await asyncio.sleep(0.8) # simulate network latency
             if log:
                 log.status = "sent"
@@ -130,8 +128,6 @@ async def _send_one(
             db.commit()
             return
 
-        smtp_host = os.getenv("SMTP_HOST", "smtp.gmail.com")
-        smtp_port = int(os.getenv("SMTP_PORT", 587))
         from_name = os.getenv("SMTP_FROM_NAME", "AI Mail Automation")
 
         msg = MIMEMultipart("alternative")
@@ -141,14 +137,7 @@ async def _send_one(
         msg.attach(MIMEText(body, "plain"))
 
         try:
-            await aiosmtplib.send(
-                msg,
-                hostname=smtp_host,
-                port=smtp_port,
-                username=smtp_user,
-                password=smtp_pass,
-                start_tls=True,
-            )
+            await send_smtp(msg)
             if log:
                 log.status  = "sent"
                 log.sent_at = datetime.now(timezone.utc)

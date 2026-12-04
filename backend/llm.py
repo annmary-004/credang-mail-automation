@@ -4,6 +4,7 @@ Reads LLM_PROVIDER from env (default: openai).
 """
 import os
 import json
+import re
 from typing import Any
 
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "openai").lower()
@@ -16,6 +17,8 @@ RULES:
 - Use {{Name}} placeholder where the contact name appears (it will be substituted).
 - Keep subject under 60 characters.
 - Body should be 100-200 words, professional, warm, and action-oriented.
+- Return a ready-to-send email with a natural greeting, short paragraphs, and the sender signature.
+- Never include internal labels such as "Purpose:", "Tone:", "Sender/Signature:", or "Call-to-Action:" in the email body.
 - Respond ONLY with valid JSON: {"subject": "...", "body": "..."}
 """
 
@@ -26,6 +29,61 @@ def _build_user_msg(context: str, row: dict[str, Any]) -> str:
 Contact data: {json.dumps(row_clean, default=str)}
 
 Write a personalised email."""
+
+
+def _context_value(context: str, label: str, fallback: str = "") -> str:
+    """Read one context field without leaking the prompt into the email body."""
+    prefix = f"{label.lower()}:"
+    for line in context.splitlines():
+        if line.strip().lower().startswith(prefix):
+            return line.split(":", 1)[1].strip()
+    return fallback
+
+
+def _contact_name(row: dict[str, Any]) -> str:
+    name = row.get("Name") or row.get("name") or row.get("Full Name") or row.get("full_name")
+    if name and str(name).strip():
+        return str(name).strip()
+
+    email = str(row.get("Email") or row.get("email") or "").strip()
+    local_part = email.split("@", 1)[0]
+    words = re.sub(r"[._-]+", " ", local_part).split()
+    return " ".join(word.capitalize() for word in words) if words else "there"
+
+
+def _fallback_email(context: str, row: dict[str, Any]) -> tuple[str, str]:
+    """Produce a useful, human-looking draft when no LLM provider is available."""
+    recipient = _contact_name(row)
+    first_name = recipient.split()[0] if recipient != "there" else "there"
+    company = str(row.get("Company") or row.get("company") or "").strip()
+    role = str(row.get("Role") or row.get("role") or row.get("Title") or "").strip()
+    company_label = company or "your team"
+    role_label = role.lower() if role else "finance operations"
+
+    sender = _context_value(context, "Sender/Signature", "Manoj Rajendran")
+    sender_name = sender.split(",", 1)[0].strip() or "Manoj Rajendran"
+    sender_first_name = sender_name.split()[0]
+    cta = _context_value(context, "Call-to-Action", "Would you be open to a quick 15-minute discussion this week?")
+    if not cta or len(cta) < 10:
+        cta = "Would you be open to a quick 15-minute discussion this week?"
+
+    if company:
+        subject = f"Simplifying Finance Operations at {company}"
+        opening = f"I wanted to reach out to explore how {company} manages {role_label}, particularly invoice processing, payment tracking, and reconciliation."
+    else:
+        subject = "Simplifying Finance Operations"
+        opening = f"I wanted to reach out to explore how your team manages {role_label}, particularly invoice processing, payment tracking, and reconciliation."
+
+    body = (
+        f"Hi {first_name},\n\n"
+        f"{opening}\n\n"
+        "At Credang AI & Data Solutions, we help businesses automate repetitive workflows using AI, "
+        "helping finance teams reduce manual effort and improve operational efficiency.\n\n"
+        "I'd love to understand your current processes and explore whether automation could add value to your team.\n\n"
+        f"{cta}\n\n"
+        f"Best regards,\n{sender_first_name}\nCredang AI & Data Solutions"
+    )
+    return subject, body
 
 # ── OpenAI ───────────────────────────────────────────────────────────────────
 async def _openai(context: str, row: dict) -> tuple[str, str]:
@@ -82,13 +140,6 @@ async def generate_email(context: str, row: dict[str, Any]) -> tuple[str, str]:
         else:
             return await _openai(context, row)
     except Exception as e:
-        # Graceful fallback – return a template so the app doesn't crash
-        name = row.get("Name", row.get("name", "there"))
-        subject = f"Hello {name} – {context[:40]}"
-        body = (
-            f"Dear {name},\n\n"
-            f"{context}\n\n"
-            "We look forward to hearing from you.\n\nBest regards"
-        )
-        return subject, body
+        # Graceful fallback – keep the draft natural even when an LLM key is missing.
+        return _fallback_email(context, row)
 

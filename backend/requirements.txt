@@ -5,6 +5,7 @@ python-jose
 passlib
 bcrypt
 sqlalchemy
+psycopg[binary]
 aiosqlite
 openpyxl
 openai

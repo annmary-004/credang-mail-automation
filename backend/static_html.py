@@ -1,4 +1,4 @@
-﻿INDEX_HTML = """<!DOCTYPE html>
+﻿INDEX_HTML = r"""<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -36,6 +36,7 @@
         <div class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 rounded-full text-xs font-medium text-slate-700">
           <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
           <span id="userDisplayName">User</span>
+          <span id="gmailSender" class="hidden text-xs text-slate-500"></span>
         </div>
         <button onclick="logout()" class="text-xs font-semibold text-slate-600 hover:text-red-600 px-3 py-1.5 rounded-lg border border-slate-200 hover:border-red-200 transition">
           Sign out
@@ -360,20 +361,22 @@
 
     // Initialization
     window.addEventListener('DOMContentLoaded', () => {
-      // Check query params for Google OAuth redirect
-      const params = new URLSearchParams(window.location.search);
+      const params = new URLSearchParams(window.location.hash.slice(1));
       const token = params.get('token');
+      const googleError = params.get('google_error');
+      if (token || googleError) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
       if (token) {
         authToken = token;
         localStorage.setItem('token', token);
-        const name = params.get('name') || '';
-        const email = params.get('email') || '';
-        currentUser = { name, email };
-        window.history.replaceState({}, document.title, window.location.pathname);
       }
 
-      if (authToken) {
-        verifyAuth();
+      if (googleError) {
+        showAuthScreen();
+        showAuthError(googleError);
+      } else if (authToken) {
+        verifyAuth(Boolean(token));
       } else {
         showAuthScreen();
       }
@@ -391,17 +394,26 @@
       }
     });
 
-    async function verifyAuth() {
+    function showAuthError(message) {
+      const errorBox = document.getElementById('authErrorBox');
+      errorBox.textContent = message;
+      errorBox.classList.remove('hidden');
+    }
+
+    async function verifyAuth(fromGoogle) {
       try {
         const res = await fetch('/auth/me', { headers: { 'Authorization': `Bearer ${authToken}` } });
         if (res.ok) {
           currentUser = await res.json();
           showWorkflowScreen();
-        } else {
-          logout();
+          return;
         }
-      } catch (e) {
-        logout();
+      } catch (error) {
+        console.error('Could not verify session', error);
+      }
+      logout();
+      if (fromGoogle) {
+        showAuthError('Could not start your session. Please try signing in again.');
       }
     }
 
@@ -416,6 +428,9 @@
       document.getElementById('authHeader').classList.remove('hidden');
       document.getElementById('authHeader').classList.add('flex');
       document.getElementById('userDisplayName').textContent = currentUser.name || currentUser.email;
+      const gmailSender = document.getElementById('gmailSender');
+      gmailSender.classList.toggle('hidden', !currentUser.gmail_connected);
+      gmailSender.textContent = currentUser.gmail_connected ? `Sending from ${currentUser.email}` : '';
       document.getElementById('authSection').classList.add('hidden');
       document.getElementById('workflowSection').classList.remove('hidden');
       goToStep(1);

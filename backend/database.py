@@ -9,7 +9,11 @@ if os.environ.get("VERCEL"):
 else:
     DATABASE_URL = "sqlite:///./credang.db"
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+DATABASE_URL = os.getenv("DATABASE_URL") or DATABASE_URL
+if DATABASE_URL.startswith(("postgres://", "postgresql://")):
+    DATABASE_URL = "postgresql+psycopg://" + DATABASE_URL.split("://", 1)[1]
+connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite:") else {}
+engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 class Base(DeclarativeBase):
@@ -36,6 +40,12 @@ class EmailLog(Base):
     error_msg       = Column(Text, nullable=True)
     created_at      = Column(DateTime(timezone=True), server_default=func.now())
     sent_at         = Column(DateTime(timezone=True), nullable=True)
+
+class GmailSession(Base):
+    __tablename__ = "gmail_sessions"
+    id = Column(String, primary_key=True)
+    encrypted_token = Column(Text, nullable=False)
+    expires_at = Column(Integer, nullable=False, index=True)
 
 def init_db():
     Base.metadata.create_all(bind=engine)

@@ -28,24 +28,27 @@ def create_access_token(data: dict) -> str:
     to_encode["exp"] = expire
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
-) -> User:
-    cred_exc = HTTPException(
+def get_session_claims(token: str = Depends(oauth2_scheme)) -> dict:
+    credentials_error = HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        email: str = payload.get("sub")
-        if email is None:
-            raise cred_exc
+        claims = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        if not claims.get("sub"):
+            raise credentials_error
     except JWTError:
-        raise cred_exc
+        raise credentials_error
+    return claims
 
+
+def get_current_user(
+    claims: dict = Depends(get_session_claims),
+    db: Session = Depends(get_db),
+) -> User:
+    email = claims["sub"]
     user = db.query(User).filter(User.email == email).first()
     if user is None:
-        raise cred_exc
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Could not validate credentials")
     return user

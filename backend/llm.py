@@ -18,17 +18,29 @@ RULES:
 - Keep subject under 60 characters.
 - Body should be 100-200 words, professional, warm, and action-oriented.
 - Return a ready-to-send email with a natural greeting, short paragraphs, and the sender signature.
+- Use the contact data as the source of truth for the recipient's name, role, and company; names in the campaign instruction are examples only.
 - Never include internal labels such as "Purpose:", "Tone:", "Sender/Signature:", or "Call-to-Action:" in the email body.
 - Respond ONLY with valid JSON: {"subject": "...", "body": "..."}
 """
 
 def _build_user_msg(context: str, row: dict[str, Any]) -> str:
     row_clean = {k: v for k, v in row.items() if not k.startswith("_")}
-    return f"""Context: {context}
+    purpose = _context_value(context, "Purpose")
+    tone = _context_value(context, "Tone", "Professional yet warm")
+    sender = _context_value(context, "Sender/Signature")
+    cta = _context_value(context, "Call-to-Action")
+    return f"""Use the campaign instruction below to write the final email. The instruction is guidance, not email text: never quote, copy, or expose it in the subject or body.
 
-Contact data: {json.dumps(row_clean, default=str)}
+Campaign instruction:
+{purpose}
 
-Write a personalised email."""
+Tone: {tone}
+Sender signature: {sender}
+Call to action: {cta}
+
+Contact data (personalise from these values): {json.dumps(row_clean, default=str)}
+
+Return only the ready-to-send personalised email as JSON."""
 
 
 def _context_value(context: str, label: str, fallback: str = "") -> str:
@@ -51,11 +63,33 @@ def _contact_name(row: dict[str, Any]) -> str:
     return " ".join(word.capitalize() for word in words) if words else "there"
 
 
+def _instruction_contact(purpose: str) -> tuple[str, str, str]:
+    """Extract optional contact details from an instruction when the row lacks them."""
+    match = re.search(
+        r"\bto\s+([^,\.]+),\s*([^,\.]+?)\s+at\s+([^\.\(]+)",
+        purpose or "",
+        re.IGNORECASE,
+    )
+    if not match:
+        return "", "", ""
+    return tuple(part.strip() for part in match.groups())
+
+
+def _has_internal_context(text: str) -> bool:
+    """Detect a provider response that accidentally exposes our internal prompt."""
+    return bool(re.search(r"(?i)(?:^|\n)\s*(?:purpose|tone|sender(?:/| )signature|call-to-action)\s*:", text or ""))
+
+
 def _fallback_email(context: str, row: dict[str, Any]) -> tuple[str, str]:
     """Produce a useful, human-looking draft when no LLM provider is available."""
+    purpose = _context_value(context, "Purpose")
+    instruction_name, instruction_role, instruction_company = _instruction_contact(purpose)
     recipient = _contact_name(row)
+    if recipient == "there" and instruction_name:
+        recipient = instruction_name
     first_name = recipient.split()[0] if recipient != "there" else "there"
-    company = str(row.get("Company") or row.get("company") or "").strip()
+    company = str(row.get("Company") or row.get("company") or instruction_company).strip()
+    role = str(row.get("Role") or row.get("role") or row.get("Title") or instruction_role).strip()
 
     sender = _context_value(context, "Sender/Signature", "Manoj Rajendran")
     sender_name = sender.split(",", 1)[0].strip() or "Manoj Rajendran"
@@ -64,12 +98,17 @@ def _fallback_email(context: str, row: dict[str, Any]) -> tuple[str, str]:
     if not cta or len(cta) < 10:
         cta = "Would you be open to a quick 15-minute discussion this week?"
 
-    if company:
+    finance_instruction = bool(re.search(r"(?i)finance|invoice|payment|reconciliation|workflow automation", purpose or ""))
+    if company and finance_instruction:
         subject = f"Simplifying Finance Operations at {company}"
         opening = f"I wanted to reach out to explore how {company} manages finance operations, particularly invoice processing, payment tracking, and reconciliation."
-    else:
+    elif finance_instruction:
         subject = "Simplifying Finance Operations"
         opening = "I wanted to reach out to explore how your team manages finance operations, particularly invoice processing, payment tracking, and reconciliation."
+    else:
+        subject = f"A quick idea for {company}" if company else "A quick idea for your team"
+        audience = role or "your team"
+        opening = f"I wanted to share a quick idea that could help {company or 'your team'} and {audience.lower()} work more efficiently."
 
     body = (
         f"Hi {first_name},\n\n"
@@ -131,11 +170,14 @@ async def _gemini(context: str, row: dict) -> tuple[str, str]:
 async def generate_email(context: str, row: dict[str, Any]) -> tuple[str, str]:
     try:
         if LLM_PROVIDER == "claude":
-            return await _claude(context, row)
+            subject, body = await _claude(context, row)
         elif LLM_PROVIDER == "gemini":
-            return await _gemini(context, row)
+            subject, body = await _gemini(context, row)
         else:
-            return await _openai(context, row)
+            subject, body = await _openai(context, row)
+        if _has_internal_context(subject) or _has_internal_context(body):
+            return _fallback_email(context, row)
+        return subject.strip(), body.strip()
     except Exception as e:
         # Graceful fallback – keep the draft natural even when an LLM key is missing.
         return _fallback_email(context, row)

@@ -56,9 +56,6 @@ def _fallback_email(context: str, row: dict[str, Any]) -> tuple[str, str]:
     recipient = _contact_name(row)
     first_name = recipient.split()[0] if recipient != "there" else "there"
     company = str(row.get("Company") or row.get("company") or "").strip()
-    role = str(row.get("Role") or row.get("role") or row.get("Title") or "").strip()
-    company_label = company or "your team"
-    role_label = role.lower() if role else "finance operations"
 
     sender = _context_value(context, "Sender/Signature", "Manoj Rajendran")
     sender_name = sender.split(",", 1)[0].strip() or "Manoj Rajendran"
@@ -69,10 +66,10 @@ def _fallback_email(context: str, row: dict[str, Any]) -> tuple[str, str]:
 
     if company:
         subject = f"Simplifying Finance Operations at {company}"
-        opening = f"I wanted to reach out to explore how {company} manages {role_label}, particularly invoice processing, payment tracking, and reconciliation."
+        opening = f"I wanted to reach out to explore how {company} manages finance operations, particularly invoice processing, payment tracking, and reconciliation."
     else:
         subject = "Simplifying Finance Operations"
-        opening = f"I wanted to reach out to explore how your team manages {role_label}, particularly invoice processing, payment tracking, and reconciliation."
+        opening = "I wanted to reach out to explore how your team manages finance operations, particularly invoice processing, payment tracking, and reconciliation."
 
     body = (
         f"Hi {first_name},\n\n"

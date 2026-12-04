@@ -205,17 +205,18 @@
       <div id="step2Content" class="hidden max-w-2xl mx-auto space-y-6">
         <div class="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm space-y-6">
           <div>
-            <h2 class="text-xl font-bold text-slate-900">Campaign Instructions & Context</h2>
+            <h2 class="text-xl font-bold text-slate-900">Email instructions for the AI</h2>
             <p class="text-sm text-slate-500 mt-1">
-              Tell the LLM the purpose of this email. Use <code class="bg-slate-100 text-blue-600 px-1.5 py-0.5 rounded text-xs font-mono font-semibold">{{Name}}</code> to personalise greetings.
+              Describe what the AI should write. These instructions are used to create the email and are never sent directly to recipients. Use <code class="bg-slate-100 text-blue-600 px-1.5 py-0.5 rounded text-xs font-mono font-semibold">{{Name}}</code> to personalise greetings.
             </p>
           </div>
 
           <div class="space-y-4">
             <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">Purpose & Pitch</label>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">What should the email say?</label>
               <textarea id="campaignPurpose" rows="4" placeholder="e.g. Inviting AI & ML engineers to explore the Credang automated outreach platform and schedule a quick 10-minute partnership demo."
               class="w-full text-sm rounded-xl border border-slate-300 p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none transition">Write a personalized cold email to {{Name}}, {{Role}} at {{Company}}. We want to introduce Credang's AI-powered finance workflow automation services. Focus on reducing manual invoice processing, payment tracking, and reconciliation effort. Keep the email professional, conversational, and concise. End with a request for a 15-minute meeting.</textarea>
+              <p class="mt-1.5 text-[11px] text-slate-400">AI uses this brief to write the final subject and body. Only that generated email is sent.</p>
             </div>
 
             <div class="grid grid-cols-2 gap-4">

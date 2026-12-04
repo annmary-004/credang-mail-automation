@@ -256,24 +256,37 @@
       </div>
 
       <!-- ──────────────── STEP 3: REVIEW & EDIT ──────────────── -->
-      <div id="step3Content" class="hidden space-y-6">
-        <div class="flex items-center justify-between">
-          <div>
-            <h2 class="text-xl font-bold text-slate-900">Personalised Emails Review</h2>
-            <p class="text-sm text-slate-500">Review, modify, or regenerate any message before sending.</p>
+      <div id="step3Content" class="hidden max-w-3xl mx-auto space-y-6">
+        <section class="bg-white rounded-xl border border-slate-300 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold text-slate-800">1. Input box</h2>
+            <span class="text-[11px] text-slate-400">Personalised AI prompt</span>
           </div>
-          <button onclick="generateEmails()" class="text-xs font-semibold text-blue-600 hover:text-blue-800 border border-blue-200 hover:border-blue-300 bg-white px-3 py-2 rounded-xl transition">
-            🔄 Regenerate All
-          </button>
-        </div>
+          <label for="reviewPrompt" class="block text-xs font-medium text-slate-700 mb-2">Describe the email you want to generate</label>
+          <textarea id="reviewPrompt" rows="5"
+            class="w-full text-sm leading-relaxed rounded-lg border border-slate-300 p-3 text-slate-800 focus:ring-2 focus:ring-blue-500 focus:outline-none transition"></textarea>
+          <div class="flex items-center justify-end gap-3 mt-3">
+            <button onclick="goToStep(2)" class="text-xs font-semibold text-slate-600 hover:text-slate-800 px-3 py-2 rounded-lg transition">
+              ← Back
+            </button>
+            <button id="reviewGenerateBtn" onclick="generateFromReviewPrompt()"
+              class="py-2 px-4 bg-slate-900 hover:bg-slate-700 text-white font-semibold text-xs rounded-lg transition">
+              Generate email
+            </button>
+          </div>
+        </section>
 
-        <div id="emailsListContainer" class="grid grid-cols-1 gap-6">
-        </div>
+        <section class="bg-white rounded-xl border border-slate-300 p-5 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold text-slate-800">2. Email preview</h2>
+            <button onclick="generateEmails()" class="text-xs font-semibold text-blue-600 hover:text-blue-800 border border-blue-200 hover:border-blue-300 bg-white px-3 py-2 rounded-lg transition">
+              🔄 Regenerate all
+            </button>
+          </div>
+          <div id="emailsListContainer" class="space-y-4"></div>
+        </section>
 
-        <div class="flex items-center justify-between pt-4">
-          <button onclick="goToStep(2)" class="text-sm font-semibold text-slate-600 hover:text-slate-800">
-            ← Back to Context
-          </button>
+        <div class="flex items-center justify-end pt-1">
           <button id="sendEmailsBtn" onclick="sendAllEmails()"
             class="py-3 px-8 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm rounded-xl shadow-lg shadow-emerald-500/25 transition flex items-center gap-2">
             <span>Send Personalised Emails 🚀</span>
@@ -613,7 +626,9 @@
       btn.disabled = true;
       btn.innerHTML = `<span class="animate-spin">⏳</span> Generating Personalised Emails...`;
 
-      const purpose = document.getElementById('campaignPurpose').value;
+      const reviewPromptField = document.getElementById('reviewPrompt');
+      const reviewPromptValue = reviewPromptField ? reviewPromptField.value.trim() : '';
+      const purpose = reviewPromptValue || document.getElementById('campaignPurpose').value;
       const tone = document.getElementById('campaignTone').value;
       const sender = document.getElementById('campaignSender').value;
       const cta = document.getElementById('campaignCta').value;
@@ -644,6 +659,10 @@
         }));
 
         renderGeneratedEmails();
+        const promptField = document.getElementById('reviewPrompt');
+        if (promptField) {
+          promptField.value = reviewPromptValue || buildReviewPrompt(validRows[0]);
+        }
         goToStep(3);
       } catch (err) {
         alert('Error: ' + err.message);
@@ -653,35 +672,63 @@
       }
     }
 
+    function buildReviewPrompt(row = {}) {
+      const valueFor = (keys, fallback) => {
+        const value = keys.map(key => row[key]).find(value => value !== undefined && value !== null && String(value).trim());
+        return value ? String(value).trim() : fallback;
+      };
+      const name = valueFor(['Name', 'name'], 'Sarah Johnson');
+      const role = valueFor(['Role', 'role', 'Title', 'title'], 'Finance Manager');
+      const company = valueFor(['Company', 'company', 'Organisation', 'Organization'], 'Acme Technologies');
+      return `Write a personalized cold email to ${name}, ${role} at ${company} (SaaS industry). We want to introduce Credang's AI-powered finance workflow automation services. Focus on reducing manual invoice processing, payment tracking, and reconciliation effort. Keep the email professional, conversational, and concise. End with a request for a 15-minute meeting.`;
+    }
+
+    function generateFromReviewPrompt() {
+      const field = document.getElementById('reviewPrompt');
+      if (!field || !field.value.trim()) {
+        alert('Please describe the email you want to generate.');
+        return;
+      }
+      const btn = document.getElementById('reviewGenerateBtn');
+      btn.disabled = true;
+      btn.textContent = 'Generating...';
+      generateEmails().finally(() => {
+        btn.disabled = false;
+        btn.textContent = 'Generate email';
+      });
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
     function renderGeneratedEmails() {
       const container = document.getElementById('emailsListContainer');
       container.innerHTML = generatedEmailsList.map((item, idx) => `
-        <div class="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div class="flex items-center gap-2">
-              <div class="w-8 h-8 rounded-full bg-blue-100 text-blue-700 flex items-center justify-center font-bold text-xs">
-                ${(item.recipient_name || 'U').charAt(0)}
+        <article class="rounded-lg border border-slate-200 bg-white p-4">
+          <div class="flex items-start justify-between gap-4 border-b border-slate-100 pb-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-sm font-semibold text-slate-800">Generated email</h3>
+                <span class="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">Draft</span>
               </div>
-              <div>
-                <h4 class="font-bold text-sm text-slate-900">${item.recipient_name}</h4>
-                <p class="text-xs text-slate-400 font-mono">${item.recipient_email}</p>
-              </div>
+              <p class="mt-1 text-[11px] text-slate-400">To ${escapeHtml(item.recipient_name)} · ${escapeHtml(item.recipient_email)}</p>
             </div>
-            <button onclick="regenerateEmailSingle(${idx})" id="regenBtn_${idx}" class="text-xs text-slate-600 hover:text-blue-600 font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:border-blue-300 transition">
+            <button onclick="regenerateEmailSingle(${idx})" id="regenBtn_${idx}" class="shrink-0 text-xs text-slate-600 hover:text-blue-600 font-medium px-2.5 py-1 rounded-lg border border-slate-200 hover:border-blue-300 transition">
               🔄 Regenerate
             </button>
           </div>
-          <div class="space-y-3">
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Subject</label>
-              <input type="text" value="${item.subject.replace(/"/g, '&quot;')}" onchange="updateEmailField(${idx}, 'subject', this.value)"
-                class="w-full text-sm font-medium text-slate-800 rounded-xl border border-slate-200 px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none">
-            </div>
-            <div>
-              <label class="block text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">Body</label>
-              <textarea rows="6" onchange="updateEmailField(${idx}, 'body', this.value)"
-                class="w-full text-xs font-normal text-slate-700 rounded-xl border border-slate-200 p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none leading-relaxed">${item.body}</textarea>
-            </div>
+          <div class="pt-3">
+            <label class="block text-[11px] font-semibold text-slate-500 mb-1">Subject</label>
+            <input type="text" value="${escapeHtml(item.subject)}" onchange="updateEmailField(${idx}, 'subject', this.value)"
+              class="w-full bg-transparent text-sm font-medium text-slate-800 rounded-md border border-slate-200 px-2.5 py-2 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+            <textarea rows="8" onchange="updateEmailField(${idx}, 'body', this.value)"
+              class="mt-3 w-full resize-y bg-transparent text-sm font-normal leading-6 text-slate-700 rounded-md border border-slate-200 p-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none">${escapeHtml(item.body)}</textarea>
           </div>
         </div>
       `).join('');

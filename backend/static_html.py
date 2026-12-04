@@ -215,7 +215,7 @@
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Purpose & Pitch</label>
               <textarea id="campaignPurpose" rows="4" placeholder="e.g. Inviting AI & ML engineers to explore the Credang automated outreach platform and schedule a quick 10-minute partnership demo."
-                class="w-full text-sm rounded-xl border border-slate-300 p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none transition">Inviting AI & ML engineers to test the Credang automated email outreach platform and see a 5-minute live preview.</textarea>
+              class="w-full text-sm rounded-xl border border-slate-300 p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none transition">Write a personalized cold email to {{Name}}, {{Role}} at {{Company}}. We want to introduce Credang's AI-powered finance workflow automation services. Focus on reducing manual invoice processing, payment tracking, and reconciliation effort. Keep the email professional, conversational, and concise. End with a request for a 15-minute meeting.</textarea>
             </div>
 
             <div class="grid grid-cols-2 gap-4">
@@ -231,14 +231,14 @@
 
               <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1">Sender Signature</label>
-                <input id="campaignSender" type="text" value="Manoj Rajendran, Head of Data Solutions, Credang"
+                <input id="campaignSender" type="text" value="Manoj Rajendran, Head of Data Solutions, Credang AI &amp; Data Solutions"
                   class="w-full text-sm rounded-xl border border-slate-300 px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none">
               </div>
             </div>
 
             <div>
               <label class="block text-xs font-semibold text-slate-700 mb-1">Call to Action (CTA)</label>
-              <input id="campaignCta" type="text" value="Could we connect for a quick 10-minute discovery call this Thursday?"
+              <input id="campaignCta" type="text" value="Would you be open to a quick 15-minute discussion this week?"
                 class="w-full text-sm rounded-xl border border-slate-300 px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none">
             </div>
           </div>
